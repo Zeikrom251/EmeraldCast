@@ -5,12 +5,14 @@ import type { TwitchSearchResult } from '../types'
 export function useStreamSearch(query: string) {
   const [results, setResults] = useState<TwitchSearchResult[]>([])
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const trimmed = query.trim()
     if (!trimmed) {
       setResults([])
       setLoading(false)
+      setFailed(false)
       return
     }
 
@@ -20,10 +22,14 @@ export function useStreamSearch(query: string) {
       try {
         const data = await searchChannels(trimmed, controller.signal)
         setResults(data)
+        setFailed(false)
         setLoading(false)
       } catch {
         // A superseded query is aborted; only a real failure ends the spinner.
-        if (!controller.signal.aborted) setLoading(false)
+        if (controller.signal.aborted) return
+        setResults([])
+        setFailed(true)
+        setLoading(false)
       }
     }, 350)
 
@@ -33,5 +39,5 @@ export function useStreamSearch(query: string) {
     }
   }, [query])
 
-  return { results, loading }
+  return { results, loading, failed }
 }

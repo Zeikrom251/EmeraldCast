@@ -56,7 +56,7 @@ export function Home({
   const recent = useRecentChannels()
   const [value, setValue] = useState('')
   const login = parseChannel(value)
-  const { results } = useStreamSearch(value)
+  const { results, failed } = useStreamSearch(value)
 
   function handleAdd() {
     if (login) addStream(login)
@@ -109,6 +109,11 @@ export function Home({
                   Add stream
                 </button>
               </form>
+              {failed && (
+                <p role="status" className="mt-2 text-xs text-[var(--text-muted)]">
+                  Couldn’t reach Twitch. You can still add a channel by its exact name.
+                </p>
+              )}
               {value.trim() && results.length > 0 && (
                 <ul className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--bg-elevated)] p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
                   {results.slice(0, 5).map((r) => (

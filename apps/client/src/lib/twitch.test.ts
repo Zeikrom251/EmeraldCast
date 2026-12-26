@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getCategoryStreams, getStreamStatuses, searchChannels } from './twitch'
+import { getCategoryStreams, getStreamStatuses, searchCategories, searchChannels } from './twitch'
 
 function mockGql(data: unknown) {
   vi.stubGlobal(
@@ -11,24 +11,22 @@ function mockGql(data: unknown) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('twitch gql', () => {
-  it('maps search results and skips non-user items', async () => {
+  it('maps search results and skips empty nodes', async () => {
     mockGql({
-      searchFor: {
-        channels: {
-          edges: [
-            {
-              item: {
-                login: 'kaicenat',
-                displayName: 'KaiCenat',
-                profileImageURL: 'https://x/p.png',
-                broadcastSettings: { title: 'hi' },
-                stream: { viewersCount: 1200, game: { displayName: 'Just Chatting' } },
-              },
+      searchUsers: {
+        edges: [
+          {
+            node: {
+              login: 'kaicenat',
+              displayName: 'KaiCenat',
+              profileImageURL: 'https://x/p.png',
+              broadcastSettings: { title: 'hi' },
+              stream: { viewersCount: 1200, game: { displayName: 'Just Chatting' } },
             },
-            { item: { login: 'offline_one', stream: null } },
-            { item: null },
-          ],
-        },
+          },
+          { node: { login: 'offline_one', stream: null } },
+          { node: null },
+        ],
       },
     })
     const results = await searchChannels('kai')
@@ -52,6 +50,36 @@ describe('twitch gql', () => {
         gameName: '',
       },
     ])
+  })
+
+  it('maps category search results', async () => {
+    mockGql({
+      searchCategories: {
+        edges: [
+          { node: { id: '1', displayName: 'Minecraft', boxArtURL: 'b', viewersCount: null } },
+          { node: null },
+        ],
+      },
+    })
+    expect(await searchCategories('mine')).toEqual([
+      { id: '1', name: 'Minecraft', boxArtUrl: 'b', viewerCount: 0 },
+    ])
+  })
+
+  it('throws when Twitch refuses a field, instead of reporting no results', async () => {
+    const errors = [{ message: 'failed integrity check' }]
+    const respond = (data: unknown) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(JSON.stringify({ errors, data }), { status: 200 }))
+      )
+    respond({ searchUsers: null })
+    await expect(searchChannels('kai')).rejects.toThrow('failed integrity check')
+    respond({ searchCategories: null })
+    await expect(searchCategories('mine')).rejects.toThrow('failed integrity check')
+    // An error beside usable data must not throw the data away.
+    respond({ users: [{ login: 'a', stream: null }] })
+    expect(await getStreamStatuses(['a'])).toHaveLength(1)
   })
 
   it('maps statuses and drops unknown logins', async () => {

@@ -131,16 +131,18 @@ function CategoryRail({
 }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<TwitchCategory[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const q = query.trim()
     setResults(null)
+    setFailed(false)
     if (!q) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       searchCategories(q, controller.signal)
         .then(setResults)
-        .catch(() => !controller.signal.aborted && setResults([]))
+        .catch(() => !controller.signal.aborted && setFailed(true))
     }, 300)
     return () => {
       window.clearTimeout(timer)
@@ -183,7 +185,9 @@ function CategoryRail({
 
       <div className="flex-1 space-y-5 overflow-y-auto px-2.5 pb-3">
         {query.trim() ? (
-          results === null ? (
+          failed ? (
+            <Status>Couldn’t reach Twitch.</Status>
+          ) : results === null ? (
             <Status>
               <Loader2 size={15} className="animate-spin" /> Searching…
             </Status>

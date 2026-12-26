@@ -50,7 +50,7 @@ export function CommandPalette({
   const { walls } = useSavedWalls()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const { results, loading } = useStreamSearch(query)
+  const { results, loading, failed } = useStreamSearch(query)
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -310,6 +310,11 @@ export function CommandPalette({
             <Kbd>↵</Kbd>
             select
           </span>
+          {failed && (
+            <span role="status" className="ml-auto text-[var(--text-secondary)]">
+              Couldn’t reach Twitch.
+            </span>
+          )}
         </div>
       </div>
     </div>
