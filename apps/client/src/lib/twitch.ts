@@ -32,18 +32,26 @@ async function gql<T>(query: string, variables: object, signal?: AbortSignal): P
     signal,
   })
   if (!res.ok) throw new Error(`Twitch GQL ${res.status}`)
-  const body = (await res.json()) as { data?: T; errors?: unknown[] }
-  if (!body.data) throw new Error('Twitch GQL returned no data')
+  const body = (await res.json()) as { data?: T | null; errors?: { message?: string }[] }
+  // Twitch refuses a field with HTTP 200, an `errors` entry and that field set to
+  // null. Without this check a refused search reads as "no results". Errors next
+  // to usable data are let through.
+  const refused = body.errors?.length && Object.values(body.data ?? {}).every((v) => v === null)
+  if (!body.data || refused) {
+    throw new Error(`Twitch GQL: ${body.errors?.[0]?.message ?? 'no data'}`)
+  }
   return body.data
 }
 
+// Not `searchFor`: like paging (see CATEGORY_SORTS), it needs a Client-Integrity
+// token, so it fails with IntegrityCheckFailed for anonymous clients.
 const SEARCH_QUERY = `query($q: String!) {
-  searchFor(userQuery: $q, platform: "web") {
-    channels { edges { item { ... on User {
+  searchUsers(userQuery: $q, first: 10) {
+    edges { node {
       login displayName profileImageURL(width: 70)
       broadcastSettings { title }
       stream { viewersCount game { displayName } }
-    } } } }
+    } }
   }
 }`
 
@@ -51,13 +59,13 @@ export async function searchChannels(
   query: string,
   signal?: AbortSignal
 ): Promise<TwitchSearchResult[]> {
-  const data = await gql<{ searchFor: { channels: { edges: { item: GqlUser | null }[] } } | null }>(
+  const data = await gql<{ searchUsers: { edges: { node: GqlUser | null }[] } | null }>(
     SEARCH_QUERY,
     { q: query },
     signal
   )
-  return (data.searchFor?.channels.edges ?? [])
-    .map((edge) => edge.item)
+  return (data.searchUsers?.edges ?? [])
+    .map((edge) => edge.node)
     .filter((u): u is GqlUser => Boolean(u?.login))
     .map((u) => ({
       login: u.login,
@@ -125,15 +133,13 @@ export async function searchCategories(
   query: string,
   signal?: AbortSignal
 ): Promise<TwitchCategory[]> {
-  const data = await gql<{ searchFor: { games: { edges: { item: GqlGame | null }[] } } | null }>(
-    `query($q: String!) { searchFor(userQuery: $q, platform: "web") {
-      games { edges { item { ... on Game { ${GAME_FIELDS} } } } }
-    } }`,
+  const data = await gql<{ searchCategories: { edges: { node: GqlGame | null }[] } | null }>(
+    `query($q: String!) { searchCategories(query: $q, first: 20) { edges { node { ${GAME_FIELDS} } } } }`,
     { q: query },
     signal
   )
-  return (data.searchFor?.games.edges ?? [])
-    .map((e) => e.item)
+  return (data.searchCategories?.edges ?? [])
+    .map((e) => e.node)
     .filter((g): g is GqlGame => Boolean(g?.id))
     .map(toCategory)
 }
